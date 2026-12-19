@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>vinyl</title>
 <meta name="robots" content="noindex,nofollow">
-<link rel="icon" href="img/stickers/spark.webp">
+<link rel="icon" href="icon/192.png">
+<link rel="apple-touch-icon" href="icon/apple.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ILLIT×CORTIS">
 <meta name="theme-color" content="#f6c3d3">
 <style>
 @font-face{font-family:"Pixelify Sans";font-weight:400 700;src:url(fonts/pixelify.ttf);font-display:swap}
@@ -86,6 +90,8 @@ main{height:100%;max-width:560px;overflow:hidden;overflow:clip;margin:auto;displ
 .menu button{display:flex;align-items:center;justify-content:space-between;gap:16px;width:220px;min-height:60px;padding:6px 14px;border-radius:17px}
 .menu button[aria-checked=true]{background:#ecebf1}
 .menu svg{width:24px;height:24px;visibility:hidden}.menu [aria-checked=true] svg{visibility:visible}
+.menu .add{justify-content:flex-start;gap:12px;font-weight:700;text-align:left;line-height:1.2}.menu .add img{height:40px;border-radius:10px;filter:none}
+.menu p{width:220px;margin:6px 8px;font-weight:500}.menu .ok{justify-content:center;min-height:48px;background:#17111f;color:#fff;font-weight:700}
 .menu :focus-visible{outline-color:#17111f;outline-offset:-3px}
 .name{text-align:center;padding-top:10px}
 .name h1{text-wrap:balance;margin:0;font-size:clamp(34px,10.4vw,50px);line-height:1;overflow-wrap:anywhere}
@@ -94,11 +100,14 @@ main{height:100%;max-width:560px;overflow:hidden;overflow:clip;margin:auto;displ
 .name p{margin:4px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #note{font-weight:700;font-size:15px;line-height:20px;min-height:20px}      /* always keeps its line, so nothing moves when the text comes and goes */
 
-input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:30px;margin:0;background:none;cursor:pointer;--p:0%}
-input::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,var(--ink) var(--p),var(--rail) var(--p))}
-input::-moz-range-track{height:6px;border-radius:6px;background:linear-gradient(90deg,var(--ink) var(--p),var(--rail) var(--p))}
-input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:var(--hot);border:3px solid #fff}
-input::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--hot);border:3px solid #fff}
+.seek{position:relative;height:42px;margin:-6px 0;--p:0}
+.seek canvas{position:absolute;inset:0;width:100%;height:100%}
+.seek input{-webkit-appearance:none;appearance:none;position:absolute;inset:0;display:block;width:100%;height:100%;margin:0;background:none;cursor:pointer;border-radius:12px}
+.seek input::-webkit-slider-runnable-track{height:42px;background:none}
+.seek input::-moz-range-track{height:42px;background:none}
+.seek input::-webkit-slider-thumb{-webkit-appearance:none;width:42px;height:42px;background:none;border:0}
+.seek input::-moz-range-thumb{width:42px;height:42px;background:none;border:0}
+#knob{position:absolute;top:1px;left:calc((100% - 42px)*var(--p) + 1px);width:40px;height:40px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 2px #0005)}
 .times{display:flex;justify-content:space-between;font-size:14px;font-variant-numeric:tabular-nums}
 
 .controls,.tabs{display:flex;align-items:center;justify-content:space-between}
@@ -187,7 +196,7 @@ li[aria-current]{background:var(--pen)}
 
   <div class="name"><h1 id="title">loading</h1><p id="note" role="status"></p></div>
   <div>
-    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in song">
+    <div class="seek"><canvas id="wave" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in song"><img id="knob" alt=""></div>
     <div class="times"><span id="now">0:00</span><span id="total">0:00</span></div>
   </div>
   <div class="controls">
@@ -209,6 +218,20 @@ li[aria-current]{background:var(--pen)}
 <script>
 // Web version only: fetches the locked files and opens them with the key from the link (the part after #, which browsers never send to the server).
 const enc = new TextEncoder(), wait = ms => new Promise(r => setTimeout(r, ms)), say = t => { document.getElementById('note').textContent = t; };
+// Adding it to the phone as an app. Android shares this page's storage with the app, so the app finds the key there.
+// An iPhone gives the app its own empty storage and opens the exact address that was added, so there the key stays in the address and no manifest may replace it.
+const UA = navigator.userAgent, apple = /iP(hone|ad|od)/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const asApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+let offer = null;
+if (!apple) document.head.append(Object.assign(document.createElement('link'), {rel: 'manifest', href: 'app.webmanifest'}));
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e; });
+const install = asApp ? null : {
+  ask: async () => { if (!offer) return false; const o = offer; offer = null; o.prompt(); await o.userChoice; return true; },      // the browser's own install window, where there is one
+  steps: apple ? 'Tap Share (on newer iPhones it is under •••), then Add to Home Screen, then Add. Open the app once on Wi-Fi so it can save the songs.'
+    : /SamsungBrowser/.test(UA) ? 'Open the browser menu ☰, tap Add to (or Add page to), then Home screen.'
+    : /Android/.test(UA) ? 'Open the browser menu ⋮, tap Add to Home screen, then Install.'
+    : 'Open this page on your phone to add it there. On a computer, look for Install in the browser menu.',
+};
 async function openVault() {
   const worker = navigator.serviceWorker?.register('sw.js').catch(() => null);      // saves the page itself, so start it first
   if (navigator.serviceWorker?.controller) {              // a tab left open picks up a new version by itself, but never mid-song
@@ -248,6 +271,7 @@ async function openVault() {
     try {
       key = await crypto.subtle.importKey('raw', Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
       pack = JSON.parse(new TextDecoder().decode(await unlock(key, data))); store.set(k);
+      if (apple && location.hash.slice(1) !== k) history.replaceState(null, '', '#' + k);
     } catch {}
   if (!pack) throw Error('locked');
   window.SONGS = pack.songs; window.ALBUMS = pack.albums; window.GROUPS = pack.groups; document.title = pack.name;
@@ -290,7 +314,7 @@ async function openVault() {
   [[20, 1], [22, 1], [32, 1], [34, 8]].forEach(([at, n]) => v.setUint16(at, n, true));
 
   window.vault = {
-    lyrics: pack.lyrics, silence: URL.createObjectURL(new Blob([silent], {type: 'audio/wav'})), get, part,
+    install, lyrics: pack.lyrics, silence: URL.createObjectURL(new Blob([silent], {type: 'audio/wav'})), get, part,
     ready: id => urls.get(id),
     async keep(now, next, prev) {                        // hold the current song and its neighbours, let go of the rest
       wanted = [now, next, prev];
@@ -343,7 +367,7 @@ function load(i, play) {
   const s = song(), a = albumOf(s);
   dressGroup(); source(s);
   for (const [k, v] of Object.entries({bg: s.bg, ink: s.ink, hot: s.hot, 'on-hot': s.on, pen: s.pen, rail: s.ink + '4d', v0: s.vinyl[0], v1: s.vinyl[1], v2: s.vinyl[2]})) root.style.setProperty('--' + k, v);
-  dress($('slide'), s);
+  dress($('slide'), s); $('knob').src = `img/stickers/${s.knob}.webp`; tune();
   document.querySelector('meta[name=theme-color]').content = s.bg;
   $('title').replaceChildren(s.title, ...s.sub ? [' ', el('small', '', s.sub)] : []);
   $('lyrics').setAttribute('aria-label', 'Lyrics for ' + s.title);
@@ -405,6 +429,14 @@ function menu(open) {
     b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', k === group); b.append(img, tick); b.onclick = () => choose(k);
     return b;
   }));
+  if (!vault?.install) return;               // web version only, and not once it already runs as an app
+  const add = el('button', 'add'), icon = new Image(); icon.src = 'icon/192.png'; icon.alt = '';
+  add.setAttribute('role', 'menuitem'); add.append(icon, 'Add to phone'); add.onclick = addApp; $('menu').append(add);
+}
+async function addApp() {
+  if (await vault.install.ask()) return menu(false);
+  const ok = el('button', 'ok', 'Got it'); ok.setAttribute('role', 'menuitem'); ok.onclick = () => menu(false);
+  $('menu').replaceChildren(el('p', '', vault.install.steps), ok); ok.focus({preventScroll: true});
 }
 function shuffle() {
   const on = !isOn('shuffle'), current = queue[at];
@@ -442,17 +474,64 @@ function drawQueue() {
 function progress() {
   const d = size(), share = d ? place() / d : 0;
   if (!seeking) { $('seek').value = share * 1000; $('now').textContent = clock(place()); }
-  $('seek').style.setProperty('--p', $('seek').value / 10 + '%');
+  $('seek').parentNode.style.setProperty('--p', $('seek').value / 1000);
   $('seek').setAttribute('aria-valuetext', $('now').textContent + ' of ' + clock(d));
   $('total').textContent = clock(d);
   $('arm').style.setProperty('--arm', audio.paused ? '-8deg' : share * 15 + 'deg');   // the needle moves inward as the song plays
   if (audio.paused) paint();
+  if (!moving) ripple();
 }
 function showState() {
   $('play').querySelector('path').setAttribute('d', audio.paused ? PLAY : PAUSE);
   $('play').setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
   $('app').classList.toggle('playing', !audio.paused);
   progress(); tell(); if (!audio.paused) requestAnimationFrame(follow);
+  if (!moving) sway();
+}
+
+/* ---- the wave: the song's own loudness, with the song's sticker riding on it ---- */
+const LEVELS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', wave = $('wave'), brush = wave.getContext('2d');
+let beat = null, shape = [], swell = 0, moving = 0;
+const level = (t, band) => {                 // 0 to 1: band 0 is the bass, 1 the treble
+  const at = t * 20, i = Math.floor(at), v = n => beat[n * 2 + band] / 63 || 0;
+  return beat && t >= 0 ? v(i) + (v(i + 1) - v(i)) * (at - i) : 0;
+};
+function tune() {                            // a new song or a new width: the resting shape is the whole song at a glance
+  const s = song(), box = wave.getBoundingClientRect(), dots = Math.min(3, devicePixelRatio || 1), W = wave.offsetWidth, n = Math.max(8, Math.floor(W / GAP));
+  if (!box.width) return;
+  wave.width = W * dots; wave.height = wave.offsetHeight * dots; brush.setTransform(dots, 0, 0, dots, 0, 0);
+  if (beat?.id !== s.id) { beat = s.beat ? Uint8Array.from(s.beat, c => LEVELS.indexOf(c)) : null; if (beat) beat.id = s.id; }
+  shape = Array.from({length: n}, (_, i) => {
+    if (!beat) return .5 + .3 * Math.sin(i * 1.7) * Math.sin(i * .6);
+    const from = Math.floor(i / n * beat.length), to = Math.max(from + 1, Math.floor((i + 1) / n * beat.length)); let sum = 0;
+    for (let k = from; k < to; k++) sum += beat[k]; return sum / (to - from) / 63;
+  });
+  const lo = Math.min(...shape), hi = Math.max(...shape); shape = shape.map(v => .25 + .75 * (hi > lo ? (v - lo) / (hi - lo) : .5));
+  ripple();
+}
+function ripple() {                          // beats start at the sticker and run outwards
+  const W = wave.offsetWidth, H = wave.offsetHeight, s = song(), t = audio.currentTime, x = 21 + (W - 42) * $('seek').value / 1000, step = W / shape.length;
+  const high = shape.map((v, i) => { const far = Math.abs((i + .5) * step - x) / W; return v * (.5 - .2 * swell) + swell * level(t - far * .5, i % 2) * (.75 - .3 * far); });
+  brush.clearRect(0, 0, W, H);
+  for (const [from, to, color] of [[0, x, s.ink], [x, W, s.ink + '66']]) {
+    brush.save(); brush.beginPath(); brush.rect(from, 0, to - from, H); brush.clip(); brush.fillStyle = brush.strokeStyle = color;
+    stroke(high, step, W, H); brush.restore();
+  }
+  $('knob').style.transform = seeking ? 'scale(1.25)' : `scale(${1 + .2 * swell * level(t, 0)}) rotate(${swell * 7 * Math.sin(t * 2.4)}deg)`;
+}
+function sway() {
+  const on = !audio.paused && !quiet && !still.matches;
+  swell += ((on ? 1 : 0) - swell) * .1; if (!on && swell < .01) swell = 0;
+  ripple(); moving = on || swell ? requestAnimationFrame(sway) : 0;
+}
+const GAP = 7;
+function stroke(high, step, W, H) {          // ILLIT: little pixels like the logo. CORTIS: sharp slanted cuts
+  high.forEach((v, i) => {
+    const x = i * step + 1;
+    if (group === 'illit') { const n = Math.max(0, Math.round(v * 3)); for (let k = -n; k <= n; k++) brush.fillRect(Math.round(x), H / 2 + k * 6 - 2.5, 5, 5); return; }
+    const h = Math.max(2, v * (H / 2 - 1)), lean = h * .28, w = step - 2.5;
+    brush.beginPath(); brush.moveTo(x + lean, H / 2 - h); brush.lineTo(x + lean + w, H / 2 - h); brush.lineTo(x - lean + w, H / 2 + h); brush.lineTo(x - lean, H / 2 + h); brush.fill();
+  });
 }
 
 /* ---- the Android app: lock screen, background play and the back button ---- */
@@ -642,6 +721,7 @@ if ('mediaSession' in navigator)
     try { navigator.mediaSession.setActionHandler(name, fn); } catch {}
 
 if (vault) $('app').classList.add('vault');
+new ResizeObserver(tune).observe(wave);
 showState();
 load(0, true);   // browsers that block sound until a tap show "Tap the record to play"
 }
